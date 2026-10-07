@@ -1,8 +1,5 @@
-cat <<'EOF' > .gitattributes
-# Normalizar todos los archivos de texto a LF en el repositorio
+# Normalizar saltos de linea (Linux vs Windows)
 * text=auto eol=lf
-
-# Asegurar que archivos específicos mantengan su formato si fuera necesario
 *.cs text eol=lf
 *.json text eol=lf
 *.asset text eol=lf
