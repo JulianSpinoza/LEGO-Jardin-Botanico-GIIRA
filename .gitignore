@@ -1,13 +1,13 @@
 cat <<'EOF' > .gitignore
 # Unity temporary and generated folders
-/[Li]brary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+MemoryCaptures/
 
 # IDE and Project files
 .vs/
