@@ -1,5 +1,6 @@
 cat <<'EOF' > .gitignore
-/[Lj]ibrary/
+# Unity temporary and generated folders
+/[Li]brary/
 /[Tt]emp/
 /[Oo]bj/
 /[Bb]uild/
@@ -8,10 +9,22 @@ cat <<'EOF' > .gitignore
 /[Uu]ser[Ss]ettings/
 /[Mm]emoryCaptures/
 
-# VS Code / Visual Studio / Rider
+# IDE and Project files
 .vs/
 .idea/
 /*.sln
 /*.csproj
 /*.unityproj
+/*.suo
+/*.user
+/*.userprefs
+/*.pidb
+/*.booproj
+
+# OS generated files
+.DS_Store
+.DS_Store?
+thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
 EOF
