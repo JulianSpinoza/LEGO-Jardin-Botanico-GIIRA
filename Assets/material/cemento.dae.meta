@@ -3,7 +3,12 @@ guid: 402062084fb2c484c86eec41e21f1085
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SOLID-DARK_BLUISH_GRAY
+    second: {fileID: 2100000, guid: cfce98bc9e184114d8c9a7dc704d2912, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
