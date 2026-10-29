@@ -8,17 +8,17 @@ ModelImporter:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: SOLID-BRIGHT_GREEN
-    second: {fileID: 2100000, guid: ce6b249401349c69eb3692d83fbee8b8, type: 2}
+    second: {fileID: 2100000, guid: c9fe40c707417b6829e4b7466735a5a2, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: SOLID-PINK
-    second: {fileID: 2100000, guid: 09385bb036cf6c709bc19672e3120f3d, type: 2}
+    second: {fileID: 2100000, guid: 21204b44e7a9ea5989b8cd36e8afa305, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
       name: SOLID-TAN
-    second: {fileID: 2100000, guid: 5d4fe07b1661305419042497722eb947, type: 2}
+    second: {fileID: 2100000, guid: daa71cecad55c720cab71acf6f68ae82, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
