@@ -3,7 +3,12 @@ guid: d33942c9ee3fef0488771cd686c62ac3
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SOLID-BRIGHT_GREEN
+    second: {fileID: 2100000, guid: c9fe40c707417b6829e4b7466735a5a2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
