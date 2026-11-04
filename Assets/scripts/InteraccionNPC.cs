@@ -1,37 +1,23 @@
 using UnityEngine;
 
-public class MenuNPC : MonoBehaviour
+public class NPCInteract : MonoBehaviour
 {
-    public GameObject menuCanvas; 
-    public GameObject textoInteraccion; // Nuevo: Controla el texto en pantalla
-    private bool isPlayerNearby = false;
+    [Header("Interfaz")]
+    public GameObject panelMisiones; // Arrastra tu MenuMisiones aquí desde el Inspector
 
-    void Start()
-    {
-        // Asegura que el texto de interacción esté oculto al iniciar el juego
-        if (textoInteraccion != null)
-        {
-            textoInteraccion.SetActive(false);
-        }
-    }
+    [Header("Configuración del Jugador")]
+    public MonoBehaviour scriptDeMovimiento; // Arrastra a tu jugador aquí
+    public MonoBehaviour scriptDeCamara; // NUEVO: Arrastra tu cámara principal aquí
+
+    private bool jugadorEnZona = false;
+    private bool menuAbierto = false;
 
     void Update()
     {
-        // Si el jugador está cerca y presiona la tecla 'E', se alterna el menú
-        if (isPlayerNearby && Input.GetKeyDown(KeyCode.E))
+        // Si el jugador está en la zona, presiona 'E' y el menú no está abierto
+        if (jugadorEnZona && Input.GetKeyDown(KeyCode.E) && !menuAbierto)
         {
-            bool isMenuActive = menuCanvas.activeSelf;
-            menuCanvas.SetActive(!isMenuActive);
-            
-            // Si el menú se abre, ocultamos el aviso de "Presiona E", y viceversa
-            if (textoInteraccion != null)
-            {
-                textoInteraccion.SetActive(isMenuActive); 
-            }
-            
-            // Liberamos el ratón para poder hacer clic en los botones
-            Cursor.lockState = !isMenuActive ? CursorLockMode.None : CursorLockMode.Locked;
-            Cursor.visible = !isMenuActive;
+            AbrirMenu();
         }
     }
 
@@ -39,13 +25,8 @@ public class MenuNPC : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
-            isPlayerNearby = true;
-            
-            // Enciende el texto en pantalla cuando el jugador se acerca
-            if (textoInteraccion != null)
-            {
-                textoInteraccion.SetActive(true);
-            }
+            jugadorEnZona = true;
+            Debug.Log("Presiona 'E' para ver las misiones");
         }
     }
 
@@ -53,18 +34,40 @@ public class MenuNPC : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
-            isPlayerNearby = false;
-            menuCanvas.SetActive(false); // Cierra el menú
-            
-            // Apaga el texto en pantalla cuando el jugador se aleja
-            if (textoInteraccion != null)
-            {
-                textoInteraccion.SetActive(false);
-            }
-            
-            // Vuelve a ocultar y bloquear el ratón
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            jugadorEnZona = false;
+            if (menuAbierto) CerrarMenu();
         }
+    }
+
+    public void AbrirMenu()
+    {
+        menuAbierto = true;
+        panelMisiones.SetActive(true);
+
+        // Desbloquear y mostrar el cursor del mouse para elegir misión
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+
+        // Inmovilizar al jugador desactivando su script de movimiento 
+        if (scriptDeMovimiento != null) scriptDeMovimiento.enabled = false;
+        
+        // NUEVO: Apagar la cámara para que no bloquee el clic del ratón
+        if (scriptDeCamara != null) scriptDeCamara.enabled = false;
+    }
+
+    public void CerrarMenu()
+    {
+        menuAbierto = false;
+        panelMisiones.SetActive(false);
+
+        // Volver a ocultar y bloquear el cursor para seguir jugando en 3D
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
+
+        // Reactivar el movimiento del jugador
+        if (scriptDeMovimiento != null) scriptDeMovimiento.enabled = true;
+        
+        // NUEVO: Reactivar la cámara
+        if (scriptDeCamara != null) scriptDeCamara.enabled = true;
     }
 }
