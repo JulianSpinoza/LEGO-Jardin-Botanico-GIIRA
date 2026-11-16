@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,7 +11,12 @@ namespace BrickTerrain
     /// </summary>
     public static class BrickPacker
     {
-        public static List<RectInt> Pack(List<Vector2Int> cells, Vector2Int[] sizes, float skipChance, System.Random rng)
+        /// <param name="canMerge">
+        /// Opcional: decide si un rectángulo puede ser una sola pieza (p. ej. si sus celdas
+        /// diagonales comparten el mismo corte). Los 1x1 siempre se aceptan.
+        /// </param>
+        public static List<RectInt> Pack(List<Vector2Int> cells, Vector2Int[] sizes, float skipChance,
+                                         System.Random rng, Func<RectInt, bool> canMerge = null)
         {
             var free = new HashSet<Vector2Int>(cells);
             var order = new List<Vector2Int>(cells);
@@ -44,7 +50,7 @@ namespace BrickTerrain
                 {
                     if (s.x * s.y == 1) break;
                     if (rng.NextDouble() < skipChance) continue;
-                    if (TryPlace(free, cell, s, rng, out var r)) { chosen = r; break; }
+                    if (TryPlace(free, cell, s, rng, canMerge, out var r)) { chosen = r; break; }
                 }
 
                 for (int x = chosen.xMin; x < chosen.xMax; x++)
@@ -57,7 +63,8 @@ namespace BrickTerrain
         }
 
         /// <summary>Intenta colocar la pieza de forma que cubra la celda, probando todos los desplazamientos.</summary>
-        static bool TryPlace(HashSet<Vector2Int> free, Vector2Int cell, Vector2Int size, System.Random rng, out RectInt rect)
+        static bool TryPlace(HashSet<Vector2Int> free, Vector2Int cell, Vector2Int size, System.Random rng,
+                             Func<RectInt, bool> canMerge, out RectInt rect)
         {
             int ox0 = rng.Next(size.x), oz0 = rng.Next(size.y);
             for (int i = 0; i < size.x; i++)
@@ -66,7 +73,7 @@ namespace BrickTerrain
                 {
                     int ox = (ox0 + i) % size.x, oz = (oz0 + j) % size.y;
                     var r = new RectInt(cell.x - ox, cell.y - oz, size.x, size.y);
-                    if (Fits(free, r)) { rect = r; return true; }
+                    if (Fits(free, r) && (canMerge == null || canMerge(r))) { rect = r; return true; }
                 }
             }
             rect = default;

@@ -165,15 +165,83 @@ namespace BrickTerrain
             Poly(m, t, new[] { Vector3.zero, dz * radius, dz * radius + topB, dz * (radius - b) + top, top }, -dx);
         }
 
+        /// <summary>
+        /// Pieza de forma libre: prisma vertical de un polígono convexo (X,Z locales) con base en y = 0.
+        /// Lleva bisel arriba, abajo y en las aristas verticales, igual que AddBox.
+        /// Sirve para cuñas, triángulos y piezas recortadas por el contorno del terreno.
+        /// </summary>
+        public void AddPrism(Matrix4x4 m, List<Vector2> poly, float height, float bevel, int key)
+        {
+            var t = Tris(key);
+            var outer = Poly2D.Clean(poly);
+            if (outer.Count < 3) return;
+            Poly2D.MakeCCW(outer);
+
+            float b = Mathf.Min(bevel, Mathf.Min(height * 0.45f, Poly2D.InRadius(outer) * 0.35f));
+            List<Vector2> inner = null, chamfered = null;
+            for (int attempt = 0; attempt < 3 && b > 1e-4f; attempt++, b *= 0.5f)
+            {
+                chamfered = Poly2D.Chamfer(outer, b);
+                inner = Poly2D.Inset(chamfered, b);
+                if (inner != null) break;
+            }
+
+            if (inner == null)
+            {
+                // Pieza muy fina: sin bisel
+                Poly(m, t, At(outer, height), Vector3.up);
+                for (int i = 0, n = outer.Count; i < n; i++)
+                {
+                    Vector2 p0 = outer[i], p1 = outer[(i + 1) % n];
+                    Quad(m, t, V(p0, 0f), V(p1, 0f), V(p1, height), V(p0, height), Outward(p0, p1));
+                }
+                return;
+            }
+
+            outer = chamfered;
+            Poly(m, t, At(inner, height), Vector3.up);
+            for (int i = 0, n = outer.Count; i < n; i++)
+            {
+                Vector2 p0 = outer[i], p1 = outer[(i + 1) % n];
+                Vector2 q0 = inner[i], q1 = inner[(i + 1) % n];
+                Vector3 no = Outward(p0, p1);
+                Quad(m, t, V(p0, height - b), V(p1, height - b), V(q1, height), V(q0, height), (no + Vector3.up).normalized);
+                Quad(m, t, V(p0, b), V(p1, b), V(p1, height - b), V(p0, height - b), no);
+                Quad(m, t, V(q0, 0f), V(q1, 0f), V(p1, b), V(p0, b), (no + Vector3.down).normalized);
+            }
+        }
+
         /// <summary>Quad sin transformar (para la malla de colisión).</summary>
         public void AddQuadRaw(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, int key)
         {
             Quad(Matrix4x4.identity, Tris(key), a, b, c, d, n);
         }
 
+        /// <summary>Polígono convexo sin transformar (colisión, agua).</summary>
+        public void AddPolygonRaw(Vector3[] pts, Vector3 n, int key)
+        {
+            Poly(Matrix4x4.identity, Tris(key), pts, n);
+        }
+
         // ------------------------------------------------------------------
         // Helpers
         // ------------------------------------------------------------------
+
+        static Vector3 V(Vector2 p, float y) => new Vector3(p.x, y, p.y);
+
+        static Vector3[] At(List<Vector2> p, float y)
+        {
+            var r = new Vector3[p.Count];
+            for (int i = 0; i < p.Count; i++) r[i] = V(p[i], y);
+            return r;
+        }
+
+        /// <summary>Normal exterior de la arista p0→p1 de un polígono antihorario.</summary>
+        static Vector3 Outward(Vector2 p0, Vector2 p1)
+        {
+            Vector2 e = (p1 - p0).normalized;
+            return new Vector3(e.y, 0f, -e.x);
+        }
 
         List<int> Tris(int key)
         {

@@ -6,6 +6,23 @@ namespace BrickTerrain
 {
     public enum SurfaceType { Grass = 0, Path = 1, Sand = 2, WaterBed = 3 }
 
+    /// <summary>Inclinación de un lado del terreno. Solo ángulos que existen en wedge plates reales.</summary>
+    public enum SideSlope
+    {
+        [InspectorName("Recto")] Straight = 0,
+        [InspectorName("45° (1:1)")] Deg45 = 1,
+        [InspectorName("63° (1:2)")] Deg63 = 2,
+        [InspectorName("72° (1:3)")] Deg72 = 3,
+        [InspectorName("76° (1:4)")] Deg76 = 4,
+        [InspectorName("80° (1:6)")] Deg80 = 6,
+    }
+
+    public enum SideDirection
+    {
+        [InspectorName("Se cierra hacia el fondo")] Inward = 0,
+        [InspectorName("Se abre hacia el fondo")] Outward = 1,
+    }
+
     [Serializable]
     public class SurfaceDef
     {
@@ -39,8 +56,72 @@ namespace BrickTerrain
     }
 
     /// <summary>
+    /// Wedge plate real con forma de trapecio rectángulo: un lado recto de largo Length,
+    /// un extremo de ancho Back Width y la punta de ancho Tip Width. Pendiente = Length / (Back - Tip).
+    /// </summary>
+    [Serializable]
+    public class WedgeDef
+    {
+        public bool enabled = true;
+        public string name;
+        [Tooltip("Números de pieza (versión y su espejo).")]
+        public string partNumbers;
+        [Min(1)] public int length = 4;
+        [Min(1)] public int backWidth = 2;
+        [Min(0)] public int tipWidth = 1;
+        [Tooltip("Es un tile (sin studs).")]
+        public bool isTile;
+
+        public WedgeDef() { }
+
+        public WedgeDef(string name, string parts, int length, int back, int tip, bool tile = false)
+        {
+            this.name = name;
+            partNumbers = parts;
+            this.length = length;
+            backWidth = back;
+            tipWidth = tip;
+            isTile = tile;
+        }
+
+        /// <summary>k de la pendiente 1:k, o -1 si no es entera.</summary>
+        public int SlopeK
+        {
+            get
+            {
+                int taper = backWidth - tipWidth;
+                if (taper <= 0 || length % taper != 0) return -1;
+                return length / taper;
+            }
+        }
+    }
+
+    /// <summary>Wedge plate "cut corner": cuadrado NxN con una esquina cortada a 45°.</summary>
+    [Serializable]
+    public class CornerDef
+    {
+        public bool enabled = true;
+        public string name;
+        public string partNumber;
+        [Min(2)] public int size = 2;
+        [Min(1), Tooltip("Largo (en studs) de cada cateto del triángulo que se corta.")]
+        public int cutLegs = 1;
+
+        public CornerDef() { }
+
+        public CornerDef(string name, string part, int size, int legs)
+        {
+            this.name = name;
+            partNumber = part;
+            this.size = size;
+            cutLegs = legs;
+        }
+    }
+
+    /// <summary>
     /// Genera un terreno hecho de plates/tiles estilo LEGO a partir de un heightmap (o ruido).
     /// Unidades: 1 stud = 1 unidad de Unity, 1 plate = 0.4.
+    /// Los lados inclinados y las esquinas diagonales usan solo formas de piezas LEGO reales (catálogo editable).
     /// </summary>
     public class BrickTerrainGenerator : MonoBehaviour
     {
@@ -52,12 +133,22 @@ namespace BrickTerrain
         const float STUD_RADIUS = 0.3f;
         const float STUD_HEIGHT = 0.2125f;
         const float STUD_BEVEL = 0.03f;
+        const float STUD_MARGIN = 0.05f; // distancia mínima del stud a un borde inclinado
 
         [Header("Tamaño (en studs)")]
-        [Min(1)] public int width = 64;
+        [Min(1), Tooltip("Ancho del borde frontal (Z = 0).")]
+        public int width = 64;
         [Min(1)] public int depth = 64;
         [Min(4)] public int chunkSize = 16;
         public int seed = 1234;
+
+        [Header("Forma del terreno (lados X- y X+)")]
+        public SideSlope leftSlope = SideSlope.Straight;
+        public SideDirection leftDirection = SideDirection.Inward;
+        public SideSlope rightSlope = SideSlope.Deg76;
+        public SideDirection rightDirection = SideDirection.Inward;
+        [Min(0), Tooltip("Cuántas filas (en Z) son inclinadas. 0 = todo el largo. El resto del lado sigue recto.")]
+        public int slantLength = 0;
 
         [Header("Altura (en plates)")]
         [Tooltip("Opcional. Escala de grises, con Read/Write activado en el import.")]
@@ -95,7 +186,7 @@ namespace BrickTerrain
         public int waterBedDepth = 2;
         public Material waterMaterial;
 
-        [Header("Piezas")]
+        [Header("Piezas rectangulares")]
         public Vector2Int[] pieceSizes =
         {
             new Vector2Int(1, 1), new Vector2Int(1, 2), new Vector2Int(1, 3), new Vector2Int(1, 4),
@@ -110,11 +201,39 @@ namespace BrickTerrain
         [Range(6, 24)] public int studSegments = 12;
         [Range(4, 16)] public int roundSegments = 8;
 
+        [Header("Wedge plates (lados inclinados)")]
+        [Tooltip("Solo se usan piezas cuya pendiente coincide con la del lado. Puedes desactivar o agregar piezas.")]
+        public WedgeDef[] wedgeCatalog =
+        {
+            new WedgeDef("Tile 2x2 triangular 45°",   "35787",         2, 2, 0, true),
+            new WedgeDef("Wedge plate 2x2 63°",       "24299 / 24307", 2, 2, 1),
+            new WedgeDef("Wedge plate 4x2 63°",       "65426 / 65429", 4, 2, 0),
+            new WedgeDef("Wedge plate 6x4 63°",       "48205 / 48208", 6, 4, 1),
+            new WedgeDef("Wedge plate 3x2 72°",       "43722 / 43723", 3, 2, 1),
+            new WedgeDef("Wedge plate 6x3 72°",       "54383 / 54384", 6, 3, 1),
+            new WedgeDef("Wedge plate 4x2 76°",       "41769 / 41770", 4, 2, 1),
+            new WedgeDef("Wedge plate 8x3 76°",       "3544 / 3545",   8, 3, 1),
+            new WedgeDef("Wedge plate 6x2 80°",       "78443 / 78444", 6, 2, 1),
+            new WedgeDef("Wedge plate 12x3 80°",      "47397 / 47398", 12, 3, 1),
+        };
+
+        [Header("Esquinas diagonales (cut corner)")]
+        [Range(0f, 1f), Tooltip("Probabilidad de poner una wedge plate de esquina cortada en una esquina convexa de un escalón.")]
+        public float diagonalCornerChance = 0.6f;
+        [Min(1), Tooltip("Máximo de plates que se cortan en diagonal hacia abajo en esa esquina.")]
+        public int diagonalMaxLayers = 6;
+        public CornerDef[] cornerCatalog =
+        {
+            new CornerDef("Wedge plate 2x2 cut corner", "26601", 2, 1),
+            new CornerDef("Wedge plate 3x3 cut corner", "2450",  3, 2),
+            new CornerDef("Wedge plate 4x4 cut corner", "30503", 4, 3),
+        };
+
         [Header("Variación")]
         [Range(1, 8)] public int colorVariants = 3;
         [Range(0f, 0.15f)] public float colorJitter = 0.04f;
         [Range(0f, 0.03f)] public float positionJitter = 0.004f;
-        [Range(0f, 2f), Tooltip("Grados de rotación aleatoria por pieza.")]
+        [Range(0f, 2f), Tooltip("Grados de rotación aleatoria por pieza rectangular.")]
         public float rotationJitter = 0.4f;
 
         [Header("Otros")]
@@ -124,9 +243,38 @@ namespace BrickTerrain
         [SerializeField, HideInInspector]
         List<UnityEngine.Object> generatedAssets = new List<UnityEngine.Object>();
 
+        // --- Pieza con forma fija (wedge o cut corner), repetida en las capas [from, to) ---
+        class FixedPiece
+        {
+            public List<Vector2> poly;   // coordenadas de la grilla (X, Z)
+            public Vector2Int cell;     // celda representativa (superficie y chunk)
+            public int from, to;
+            public bool tile;
+            public bool jitter;
+        }
+
+        class EdgePlan
+        {
+            public List<Vector2> poly;
+            public RectInt footprint;
+            public bool tile;
+        }
+
+        // --- Estado de la última generación ---
+        int gridWidth;
         int[,] heights;
         int[,] surface;
+        bool[,] inside;
+        int[,] owner;     // índice en fixedPieces, -1 si nadie
+        int[,] ownFrom;   // desde qué capa la celda pertenece a la pieza fija
+        readonly List<FixedPiece> fixedPieces = new List<FixedPiece>();
+        readonly List<EdgePlan> edgePlans = new List<EdgePlan>();
         Material[] materials; // índice = superficie * colorVariants + variante
+
+        // Contorno: x del lado izquierdo/derecho en función de z
+        float bL, bR, kL, kR, sL, sR;
+        int dirL, dirR; // +1 = el lado avanza hacia la derecha al subir en Z
+
         readonly int[] cornerBuffer = new int[4];
 
         static readonly Vector2Int[] Dirs =
@@ -143,22 +291,27 @@ namespace BrickTerrain
         // API pública
         // ------------------------------------------------------------------
 
-        /// <summary>Altura en plates de una columna (0 fuera del mapa).</summary>
-        public int HeightAt(int x, int z)
+        /// <summary>Ancho real de la grilla (puede ser mayor que width si un lado se abre hacia afuera).</summary>
+        public int GridWidth => gridWidth > 0 ? gridWidth : width;
+
+        /// <summary>¿La celda pertenece al terreno?</summary>
+        public bool IsInside(int x, int z)
         {
-            if (heights == null || x < 0 || z < 0 || x >= width || z >= depth) return 0;
-            return heights[x, z];
+            if (inside == null || x < 0 || z < 0 || x >= inside.GetLength(0) || z >= inside.GetLength(1)) return false;
+            return inside[x, z];
         }
 
-        /// <summary>Superficie de una columna (-1 fuera del mapa).</summary>
-        public int SurfaceAt(int x, int z)
-        {
-            if (surface == null || x < 0 || z < 0 || x >= width || z >= depth) return -1;
-            return surface[x, z];
-        }
+        /// <summary>Altura en plates de una columna (0 fuera del terreno).</summary>
+        public int HeightAt(int x, int z) => IsInside(x, z) ? heights[x, z] : 0;
+
+        /// <summary>Superficie de una columna (-1 fuera del terreno).</summary>
+        public int SurfaceAt(int x, int z) => IsInside(x, z) ? surface[x, z] : -1;
 
         /// <summary>Posición local de la parte superior de una celda (útil para colocar decoración).</summary>
         public Vector3 TopOfCell(int x, int z) => new Vector3(x + 0.5f, HeightAt(x, z) * PLATE, z + 0.5f);
+
+        /// <summary>¿La celda está cubierta por una plate rectangular (no por una wedge ni un cut corner)?</summary>
+        public bool IsFullCell(int x, int z) => IsInside(x, z) && (owner == null || owner[x, z] < 0);
 
         [ContextMenu("Generar")]
         public void Generate()
@@ -182,43 +335,66 @@ namespace BrickTerrain
             }
 
             var rng = new System.Random(seed);
+            if (!BuildOutline(rng)) return;
             BuildHeights(rng);
             BuildSurfaces(rng);
             BuildMaterials(rng);
 
-            int ncx = Mathf.CeilToInt(width / (float)chunkSize);
+            owner = new int[gridWidth, depth];
+            ownFrom = new int[gridWidth, depth];
+            for (int x = 0; x < gridWidth; x++)
+                for (int z = 0; z < depth; z++)
+                    owner[x, z] = -1;
+            fixedPieces.Clear();
+
+            if (!PlaceEdgeWedges()) return;
+            PlaceCornerPieces(rng);
+
+            int ncx = Mathf.CeilToInt(gridWidth / (float)chunkSize);
             int ncz = Mathf.CeilToInt(depth / (float)chunkSize);
             var chunks = new BrickMeshBuilder[ncx, ncz];
             for (int i = 0; i < ncx; i++)
                 for (int j = 0; j < ncz; j++)
                     chunks[i, j] = new BrickMeshBuilder();
 
-            // 1) Agrupar las celdas visibles por (capa, superficie, ¿es la capa superior?)
+            // 1) Agrupar las celdas visibles (que no son de piezas fijas) por (capa, superficie, ¿capa superior?)
             var groups = new Dictionary<(int y, int s, bool top), List<Vector2Int>>();
             var roundCells = new List<(Vector2Int cell, int corner)>();
 
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < gridWidth; x++)
             {
                 for (int z = 0; z < depth; z++)
                 {
+                    if (!inside[x, z]) continue;
+                    bool owned = owner[x, z] >= 0;
+                    if (owned && ownFrom[x, z] == 0) continue; // toda la columna es de una wedge
+
                     int h = heights[x, z];
                     int low = Mathf.Min(h - 1, MinNeighborHeight(x, z));
+                    int roundCorner = -1;
 
-                    int corner = -1;
-                    if (h >= 2)
+                    if (owned)
                     {
-                        corner = PickConvexCorner(x, z, rng);
-                        if (corner >= 0 && rng.NextDouble() >= Def(surface[x, z]).roundCornerChance) corner = -1;
-                        if (corner >= 0) low = Mathf.Min(low, h - 2); // que se vea la plate de debajo
+                        low = Mathf.Min(low, ownFrom[x, z] - 1); // que se vea la plate bajo el corte
+                    }
+                    else if (h >= 2)
+                    {
+                        int corner = PickConvexCorner(x, z, rng);
+                        if (corner >= 0 && rng.NextDouble() < Def(surface[x, z]).roundCornerChance)
+                        {
+                            roundCorner = corner;
+                            low = Mathf.Min(low, h - 2);
+                        }
                     }
                     low = Mathf.Max(0, low);
 
                     for (int y = low; y < h; y++)
                     {
+                        if (owned && y >= ownFrom[x, z]) break;
                         bool top = y == h - 1;
-                        if (top && corner >= 0)
+                        if (top && roundCorner >= 0)
                         {
-                            roundCells.Add((new Vector2Int(x, z), corner));
+                            roundCells.Add((new Vector2Int(x, z), roundCorner));
                             continue;
                         }
                         var key = (y, LayerSurface(x, z, y), top);
@@ -232,7 +408,7 @@ namespace BrickTerrain
                 }
             }
 
-            // 2) Empaquetar cada grupo en piezas y construir la geometría
+            // 2) Empaquetar en plates rectangulares + piezas fijas
             foreach (var kv in groups)
             {
                 var (y, s, top) = kv.Key;
@@ -240,6 +416,7 @@ namespace BrickTerrain
                 foreach (var r in rects) AddBrick(chunks, r, y, s, top, rng);
             }
             foreach (var (cell, corner) in roundCells) AddRoundTile(chunks, cell, corner, rng);
+            foreach (var p in fixedPieces) AddFixedPiece(chunks, p, rng);
 
             // 3) Crear los GameObjects por chunk
             var root = new GameObject(ROOT_NAME).transform;
@@ -288,23 +465,189 @@ namespace BrickTerrain
         }
 
         // ------------------------------------------------------------------
+        // Contorno: lados rectos o hechos con cadenas de wedge plates reales
+        // ------------------------------------------------------------------
+
+        bool BuildOutline(System.Random rng)
+        {
+            edgePlans.Clear();
+            int lim = slantLength > 0 ? Mathf.Min(slantLength, depth) : depth;
+
+            var chainL = PlanChain((int)leftSlope, lim, "izquierdo", rng);
+            var chainR = PlanChain((int)rightSlope, lim, "derecho", rng);
+
+            kL = chainL != null ? (int)leftSlope : 0;
+            kR = chainR != null ? (int)rightSlope : 0;
+            dirL = leftDirection == SideDirection.Inward ? 1 : -1;
+            dirR = rightDirection == SideDirection.Inward ? -1 : 1;
+            sL = Sum(chainL);
+            sR = Sum(chainR);
+
+            float shiftL = kL > 0 ? sL / kL : 0f;
+            float shiftR = kR > 0 ? sR / kR : 0f;
+            bL = dirL < 0 ? shiftL : 0f;
+            bR = bL + width;
+
+            float farL = EdgeX(true, depth), farR = EdgeX(false, depth);
+            if (farR - farL < 1f)
+            {
+                Debug.LogError($"BrickTerrain: el borde del fondo queda de {farR - farL:0.#} studs. " +
+                               "Usa un ángulo más empinado, menos Slant Length o más Width.", this);
+                return false;
+            }
+            gridWidth = Mathf.CeilToInt(Mathf.Max(bR, farR) - 1e-4f);
+
+            // Planear la posición de cada wedge a lo largo de cada lado
+            PlaceChain(chainL, true);
+            PlaceChain(chainR, false);
+
+            inside = new bool[gridWidth, depth];
+            for (int x = 0; x < gridWidth; x++)
+            {
+                for (int z = 0; z < depth; z++)
+                {
+                    var poly = CellPolygon(x, z);
+                    inside[x, z] = poly.Count >= 3 && Poly2D.Area(poly) > 1e-3f;
+                }
+            }
+            return true;
+        }
+
+        static int Sum(List<WedgeDef> chain)
+        {
+            int s = 0;
+            if (chain != null) foreach (var w in chain) s += w.length;
+            return s;
+        }
+
+        /// <summary>Elige wedges de la pendiente pedida que sumen el largo más cercano posible a 'length'.</summary>
+        List<WedgeDef> PlanChain(int k, int length, string side, System.Random rng)
+        {
+            if (k <= 0) return null;
+
+            var family = new List<WedgeDef>();
+            if (wedgeCatalog != null)
+                foreach (var w in wedgeCatalog)
+                    if (w != null && w.enabled && w.SlopeK == k) family.Add(w);
+
+            if (family.Count == 0)
+            {
+                Debug.LogWarning($"BrickTerrain: no hay wedges activas con pendiente 1:{k}; el lado {side} queda recto.", this);
+                return null;
+            }
+
+            var chain = new List<WedgeDef>();
+            int remaining = length;
+            var fit = new List<WedgeDef>();
+            while (true)
+            {
+                fit.Clear();
+                foreach (var w in family) if (w.length <= remaining) fit.Add(w);
+                if (fit.Count == 0) break;
+                var pick = fit[rng.Next(fit.Count)];
+                chain.Add(pick);
+                remaining -= pick.length;
+            }
+
+            if (chain.Count == 0)
+            {
+                Debug.LogWarning($"BrickTerrain: el lado {side} es muy corto para las wedges 1:{k}; queda recto.", this);
+                return null;
+            }
+            if (remaining > 0)
+                Debug.Log($"BrickTerrain: el lado {side} es inclinado en {length - remaining} filas y recto en las " +
+                          $"últimas {remaining} (las wedges 1:{k} no suman exacto {length}).", this);
+            return chain;
+        }
+
+        /// <summary>X del lado izquierdo (left = true) o derecho a la altura z.</summary>
+        float EdgeX(bool left, float z)
+        {
+            if (left)
+            {
+                if (kL <= 0) return bL;
+                return bL + dirL * Mathf.Min(z, sL) / kL;
+            }
+            if (kR <= 0) return bR;
+            return bR + dirR * Mathf.Min(z, sR) / kR;
+        }
+
+        void PlaceChain(List<WedgeDef> chain, bool left)
+        {
+            if (chain == null) return;
+            int z0 = 0;
+            foreach (var w in chain)
+            {
+                int L = w.length, W = w.backWidth, T = w.tipWidth;
+                // Forma canónica: lado recto en x = 0, extremo ancho en z = 0, punta en z = L
+                var canon = new List<Vector2>
+                {
+                    new Vector2(0, 0), new Vector2(W, 0), new Vector2(T, L), new Vector2(0, L)
+                };
+
+                int dir = left ? dirL : dirR;
+                bool inward = left ? dir > 0 : dir < 0;
+                // El extremo ancho va donde el lado está más afuera
+                float zWide = inward ? z0 : z0 + L;
+                float xWide = EdgeX(left, zWide);
+
+                var poly = new List<Vector2>(4);
+                foreach (var c in canon)
+                {
+                    float pz = inward ? z0 + c.y : z0 + L - c.y;
+                    float px = left ? xWide + W - c.x : xWide - W + c.x;
+                    poly.Add(new Vector2(px, pz));
+                }
+
+                float minX = left ? xWide : xWide - W;
+                edgePlans.Add(new EdgePlan
+                {
+                    poly = poly,
+                    footprint = new RectInt(Mathf.RoundToInt(minX), z0, W, L),
+                    tile = w.isTile,
+                });
+                z0 += L;
+            }
+        }
+
+        /// <summary>Forma de la celda recortada por el contorno.</summary>
+        List<Vector2> CellPolygon(int x, int z)
+        {
+            var poly = Poly2D.Rect(x, z, 1, 1);
+            poly = Poly2D.Clip(poly, SideCut(true, z));
+            if (poly.Count >= 3) poly = Poly2D.Clip(poly, SideCut(false, z));
+            return poly;
+        }
+
+        /// <summary>Semiplano del lado para la fila z (inclinado en el tramo con wedges, recto después).</summary>
+        HalfPlane SideCut(bool left, int z)
+        {
+            float x0 = EdgeX(left, z), x1 = EdgeX(left, z + 1);
+            var a = new Vector2(x0, z);
+            var e = new Vector2(x1 - x0, 1f);
+            // Normal hacia adentro: a la derecha del borde izquierdo, a la izquierda del derecho
+            var n = left ? new Vector2(e.y, -e.x) : new Vector2(-e.y, e.x);
+            return HalfPlane.Through(a, n);
+        }
+
+        // ------------------------------------------------------------------
         // Altura y superficies
         // ------------------------------------------------------------------
 
         void BuildHeights(System.Random rng)
         {
-            heights = new int[width, depth];
+            heights = new int[gridWidth, depth];
             float ox = rng.Next(-10000, 10000);
             float oz = rng.Next(-10000, 10000);
 
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < gridWidth; x++)
             {
                 for (int z = 0; z < depth; z++)
                 {
                     float v;
                     if (heightMap != null)
                     {
-                        v = heightMap.GetPixelBilinear((x + 0.5f) / width, (z + 0.5f) / depth).grayscale;
+                        v = heightMap.GetPixelBilinear((x + 0.5f) / gridWidth, (z + 0.5f) / depth).grayscale;
                     }
                     else
                     {
@@ -317,7 +660,7 @@ namespace BrickTerrain
                                    * 2f * stepJitter * heightStepPlates;
 
                     int h = Mathf.FloorToInt((v * maxHeightPlates + jitter) / heightStepPlates) * heightStepPlates;
-                    heights[x, z] = Mathf.Max(minHeightPlates, h);
+                    heights[x, z] = inside[x, z] ? Mathf.Max(minHeightPlates, h) : 0;
                 }
             }
         }
@@ -337,18 +680,20 @@ namespace BrickTerrain
 
         void BuildSurfaces(System.Random rng)
         {
-            surface = new int[width, depth];
+            surface = new int[gridWidth, depth];
             float px = rng.Next(-10000, 10000);
             float pz = rng.Next(-10000, 10000);
 
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < gridWidth; x++)
             {
                 for (int z = 0; z < depth; z++)
                 {
+                    if (!inside[x, z]) { surface[x, z] = -1; continue; }
+
                     if (surfaceMap != null)
                     {
                         surface[x, z] = NearestSurface(
-                            surfaceMap.GetPixelBilinear((x + 0.5f) / width, (z + 0.5f) / depth));
+                            surfaceMap.GetPixelBilinear((x + 0.5f) / gridWidth, (z + 0.5f) / depth));
                         continue;
                     }
 
@@ -365,9 +710,9 @@ namespace BrickTerrain
             }
 
             // Hundir el lecho del agua
-            for (int x = 0; x < width; x++)
+            for (int x = 0; x < gridWidth; x++)
                 for (int z = 0; z < depth; z++)
-                    if (surface[x, z] == (int)SurfaceType.WaterBed)
+                    if (inside[x, z] && surface[x, z] == (int)SurfaceType.WaterBed)
                         heights[x, z] = Mathf.Max(minHeightPlates, heights[x, z] - waterBedDepth);
         }
 
@@ -378,7 +723,7 @@ namespace BrickTerrain
                 for (int dz = -beachWidth; dz <= beachWidth; dz++)
                 {
                     int nx = x + dx, nz = z + dz;
-                    if (nx < 0 || nz < 0 || nx >= width || nz >= depth) continue;
+                    if (!IsInside(nx, nz)) continue;
                     if (heights[nx, nz] <= waterLevelPlates) return true;
                 }
             }
@@ -435,7 +780,193 @@ namespace BrickTerrain
         }
 
         // ------------------------------------------------------------------
-        // Piezas
+        // Piezas fijas: wedges del contorno y cut corners
+        // ------------------------------------------------------------------
+
+        /// <summary>
+        /// Cada wedge del contorno ocupa una pila de celdas. Se nivela esa zona a una sola altura
+        /// para que la pieza se repita igual en todas las capas (como al construir de verdad).
+        /// </summary>
+        bool PlaceEdgeWedges()
+        {
+            var cells = new List<Vector2Int>();
+            var counts = new int[surfaces.Length];
+
+            foreach (var plan in edgePlans)
+            {
+                cells.Clear();
+                var f = plan.footprint;
+                for (int x = f.xMin; x < f.xMax; x++)
+                    for (int z = f.yMin; z < f.yMax; z++)
+                        if (IsInside(x, z)) cells.Add(new Vector2Int(x, z));
+                if (cells.Count == 0) continue;
+
+                float sum = 0f;
+                Array.Clear(counts, 0, counts.Length);
+                foreach (var c in cells)
+                {
+                    if (owner[c.x, c.y] >= 0)
+                    {
+                        Debug.LogError("BrickTerrain: las wedges de los dos lados se cruzan. " +
+                                       "Aumenta Width o usa un ángulo más empinado.", this);
+                        return false;
+                    }
+                    sum += heights[c.x, c.y];
+                    counts[Mathf.Clamp(surface[c.x, c.y], 0, counts.Length - 1)]++;
+                }
+
+                int h = Mathf.RoundToInt(sum / cells.Count / heightStepPlates) * heightStepPlates;
+                h = Mathf.Max(minHeightPlates, h);
+                int s = 0;
+                for (int i = 1; i < counts.Length; i++) if (counts[i] > counts[s]) s = i;
+
+                int id = fixedPieces.Count;
+                foreach (var c in cells)
+                {
+                    heights[c.x, c.y] = h;
+                    surface[c.x, c.y] = s;
+                    owner[c.x, c.y] = id;
+                    ownFrom[c.x, c.y] = 0;
+                }
+
+                fixedPieces.Add(new FixedPiece
+                {
+                    poly = plan.poly,
+                    cell = cells[0],
+                    from = 0,
+                    to = h,
+                    tile = plan.tile,
+                    jitter = false,
+                });
+            }
+            return true;
+        }
+
+        void PlaceCornerPieces(System.Random rng)
+        {
+            if (diagonalCornerChance <= 0f || cornerCatalog == null) return;
+
+            var defs = new List<CornerDef>();
+            foreach (var c in cornerCatalog)
+                if (c != null && c.enabled && c.size >= 2) defs.Add(c);
+            if (defs.Count == 0) return;
+
+            for (int x = 0; x < gridWidth; x++)
+            {
+                for (int z = 0; z < depth; z++)
+                {
+                    if (!inside[x, z] || owner[x, z] >= 0 || heights[x, z] < 2) continue;
+                    int corner = PickConvexCorner(x, z, rng);
+                    if (corner < 0 || rng.NextDouble() >= diagonalCornerChance) continue;
+
+                    // Probar tamaños en orden aleatorio
+                    for (int i = defs.Count - 1; i > 0; i--)
+                    {
+                        int j = rng.Next(i + 1);
+                        (defs[i], defs[j]) = (defs[j], defs[i]);
+                    }
+                    foreach (var def in defs)
+                        if (TryPlaceCorner(x, z, corner, def)) break;
+                }
+            }
+        }
+
+        bool TryPlaceCorner(int x, int z, int corner, CornerDef def)
+        {
+            int h = heights[x, z];
+            int sx = (corner == 1 || corner == 2) ? -1 : 1; // hacia adentro del bloque
+            int sz = (corner == 2 || corner == 3) ? -1 : 1;
+            int n = def.size, a = Mathf.Clamp(def.cutLegs, 1, n);
+
+            // El bloque NxN debe estar libre y a la misma altura
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    int cx = x + i * sx, cz = z + j * sz;
+                    if (!IsInside(cx, cz) || owner[cx, cz] >= 0 || heights[cx, cz] != h) return false;
+                }
+
+            // Los dos lados que toca el corte deben estar expuestos (vecinos más bajos)
+            int from = Mathf.Max(0, h - diagonalMaxLayers);
+            for (int j = 0; j < a; j++)
+            {
+                int nh = HeightAt(x - sx, z + j * sz);
+                if (nh >= h) return false;
+                from = Mathf.Max(from, nh);
+            }
+            for (int i = 0; i < a; i++)
+            {
+                int nh = HeightAt(x + i * sx, z - sz);
+                if (nh >= h) return false;
+                from = Mathf.Max(from, nh);
+            }
+
+            int x0 = sx > 0 ? x : x - n + 1;
+            int z0 = sz > 0 ? z : z - n + 1;
+            var corner2 = new Vector2(sx > 0 ? x : x + 1, sz > 0 ? z : z + 1);
+            var cut = HalfPlane.Through(corner2 + new Vector2(sx * a, 0f), new Vector2(sx, sz));
+            var poly = Poly2D.Clean(Poly2D.Clip(Poly2D.Rect(x0, z0, n, n), cut));
+
+            int id = fixedPieces.Count;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    owner[x + i * sx, z + j * sz] = id;
+                    ownFrom[x + i * sx, z + j * sz] = from;
+                }
+
+            fixedPieces.Add(new FixedPiece
+            {
+                poly = poly,
+                cell = new Vector2Int(x + (n - 1) * sx, z + (n - 1) * sz),
+                from = from,
+                to = h,
+                tile = false,
+                jitter = true,
+            });
+            return true;
+        }
+
+        void AddFixedPiece(BrickMeshBuilder[,] chunks, FixedPiece p, System.Random rng)
+        {
+            var b = chunks[p.cell.x / chunkSize, p.cell.y / chunkSize];
+            var c2 = Poly2D.BoundsCenter(p.poly);
+
+            var local = new List<Vector2>(p.poly.Count);
+            foreach (var v in p.poly) local.Add(v - c2);
+            Poly2D.MakeCCW(local);
+            var shrunk = gap > 0f ? Poly2D.Inset(local, gap * 0.5f) : null;
+            var shape = shrunk ?? local;
+
+            for (int y = p.from; y < p.to; y++)
+            {
+                int s = LayerSurface(p.cell.x, p.cell.y, y);
+                int key = s * colorVariants + rng.Next(colorVariants);
+                var offset = p.jitter ? Jitter(rng) : Vector3.zero;
+                var m = Matrix4x4.Translate(new Vector3(c2.x, y * PLATE, c2.y) + offset);
+                b.AddPrism(m, shape, PLATE, bevel, key);
+
+                bool topLayer = y == p.to - 1;
+                if (!topLayer || p.tile || !studs || rng.NextDouble() >= Def(s).studChance) continue;
+
+                // Studs donde caben completos dentro de la pieza
+                Vector2 mn = local[0], mx = local[0];
+                foreach (var v in local) { mn = Vector2.Min(mn, v); mx = Vector2.Max(mx, v); }
+                for (float sxp = Mathf.Floor(mn.x + c2.x) + 0.5f; sxp < mx.x + c2.x; sxp += 1f)
+                {
+                    for (float szp = Mathf.Floor(mn.y + c2.y) + 0.5f; szp < mx.y + c2.y; szp += 1f)
+                    {
+                        var q = new Vector2(sxp, szp) - c2;
+                        if (Poly2D.InsideDistance(local, q) < STUD_RADIUS + STUD_MARGIN) continue;
+                        b.AddStud(m * Matrix4x4.Translate(new Vector3(q.x, PLATE, q.y)),
+                                  STUD_RADIUS, STUD_HEIGHT, STUD_BEVEL, studSegments, key);
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Piezas rectangulares y redondeadas
         // ------------------------------------------------------------------
 
         void AddBrick(BrickMeshBuilder[,] chunks, RectInt r, int y, int s, bool top, System.Random rng)
@@ -550,55 +1081,81 @@ namespace BrickTerrain
             if (m.HasProperty("_Color")) m.SetColor("_Color", c);
         }
 
-        /// <summary>Malla de colisión simple: tapa plana por celda + paredes donde hay desnivel.</summary>
+        /// <summary>
+        /// Malla de colisión simple: tapa plana por celda (recortada por el contorno) + paredes donde hay desnivel.
+        /// Los cut corners de los escalones se ignoran (diferencia pequeña).
+        /// </summary>
         Mesh BuildColliderMesh(int ci, int cj)
         {
             var b = new BrickMeshBuilder();
             int x0 = ci * chunkSize, z0 = cj * chunkSize;
-            int x1 = Mathf.Min(width, x0 + chunkSize), z1 = Mathf.Min(depth, z0 + chunkSize);
+            int x1 = Mathf.Min(gridWidth, x0 + chunkSize), z1 = Mathf.Min(depth, z0 + chunkSize);
 
             for (int x = x0; x < x1; x++)
             {
                 for (int z = z0; z < z1; z++)
                 {
+                    if (!inside[x, z]) continue;
                     int h = heights[x, z];
                     float top = h * PLATE;
-                    b.AddQuadRaw(new Vector3(x, top, z), new Vector3(x, top, z + 1),
-                                 new Vector3(x + 1, top, z + 1), new Vector3(x + 1, top, z), Vector3.up, 0);
 
-                    for (int d = 0; d < 4; d++)
+                    var poly = CellPolygon(x, z);
+                    int n = poly.Count;
+                    if (n < 3) continue;
+
+                    var pts = new Vector3[n];
+                    for (int k = 0; k < n; k++) pts[k] = new Vector3(poly[k].x, top, poly[k].y);
+                    b.AddPolygonRaw(pts, Vector3.up, 0);
+
+                    for (int k = 0; k < n; k++)
                     {
-                        int nh = HeightAt(x + Dirs[d].x, z + Dirs[d].y);
+                        Vector2 a = poly[k], c = poly[(k + 1) % n];
+                        int side = EdgeSide(x, z, a, c);
+                        int nh = side >= 0 ? HeightAt(x + Dirs[side].x, z + Dirs[side].y) : 0;
                         if (nh >= h) continue;
-                        float bottom = nh * PLATE;
 
-                        Vector3 a, c;
-                        switch (d)
-                        {
-                            case 0: a = new Vector3(x, 0, z);         c = new Vector3(x, 0, z + 1);     break;
-                            case 1: a = new Vector3(x + 1, 0, z);     c = new Vector3(x + 1, 0, z + 1); break;
-                            case 2: a = new Vector3(x, 0, z);         c = new Vector3(x + 1, 0, z);     break;
-                            default: a = new Vector3(x, 0, z + 1);    c = new Vector3(x + 1, 0, z + 1); break;
-                        }
-                        var n = new Vector3(Dirs[d].x, 0f, Dirs[d].y);
-                        b.AddQuadRaw(a + Vector3.up * bottom, a + Vector3.up * top,
-                                     c + Vector3.up * top, c + Vector3.up * bottom, n, 0);
+                        float bottom = nh * PLATE;
+                        Vector2 e = (c - a).normalized;
+                        var nrm = new Vector3(e.y, 0f, -e.x);
+                        b.AddQuadRaw(new Vector3(a.x, bottom, a.y), new Vector3(a.x, top, a.y),
+                                     new Vector3(c.x, top, c.y), new Vector3(c.x, bottom, c.y), nrm, 0);
                     }
                 }
             }
             return b.ToMesh($"BrickCollider_{ci}_{cj}", out _);
         }
 
+        /// <summary>Qué lado de la celda ocupa la arista (índice en Dirs), o -1 si es diagonal.</summary>
+        static int EdgeSide(int x, int z, Vector2 a, Vector2 b)
+        {
+            const float e = 1e-3f;
+            if (Mathf.Abs(a.x - x) < e && Mathf.Abs(b.x - x) < e) return 0;
+            if (Mathf.Abs(a.x - (x + 1)) < e && Mathf.Abs(b.x - (x + 1)) < e) return 1;
+            if (Mathf.Abs(a.y - z) < e && Mathf.Abs(b.y - z) < e) return 2;
+            if (Mathf.Abs(a.y - (z + 1)) < e && Mathf.Abs(b.y - (z + 1)) < e) return 3;
+            return -1;
+        }
+
+        /// <summary>Plano de agua con la misma forma que el contorno (una franja por fila).</summary>
         void CreateWater(Transform root)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = "Water";
-            DestroyObj(go.GetComponent<Collider>());
+            float y = (waterLevelPlates + 0.6f) * PLATE;
+            var builder = new BrickMeshBuilder();
+            for (int z = 0; z < depth; z++)
+            {
+                builder.AddPolygonRaw(new[]
+                {
+                    new Vector3(EdgeX(true, z), y, z), new Vector3(EdgeX(false, z), y, z),
+                    new Vector3(EdgeX(false, z + 1), y, z + 1), new Vector3(EdgeX(true, z + 1), y, z + 1),
+                }, Vector3.up, 0);
+            }
+            var mesh = builder.ToMesh("BrickWater", out _);
+            Track(mesh);
+
+            var go = new GameObject("Water");
             go.transform.SetParent(root, false);
-            go.transform.localPosition = new Vector3(width * 0.5f, (waterLevelPlates + 0.6f) * PLATE, depth * 0.5f);
-            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            go.transform.localScale = new Vector3(width, depth, 1f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = waterMaterial;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = waterMaterial;
         }
 
         void Track(UnityEngine.Object o) => generatedAssets.Add(o);
