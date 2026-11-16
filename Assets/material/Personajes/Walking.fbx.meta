@@ -64,7 +64,7 @@ ModelImporter:
     isReadable: 0
   meshes:
     lODScreenPercentages: []
-    globalScale: 1
+    globalScale: 4
     meshCompression: 0
     addColliders: 0
     useSRGBMaterialColor: 1
@@ -239,87 +239,87 @@ ModelImporter:
       scale: {x: 1, y: 1, z: 1}
     - name: Armature
       parentName: Walking(Clone)
-      position: {x: -0.0011535685, y: 0.0013948822, z: -0.010302246}
+      position: {x: -0.000046142748, y: 0.00005579529, z: -0.0004120898}
       rotation: {x: -0.69481105, y: -0.00579948, z: -0.01794522, w: 0.718945}
       scale: {x: 7.0441275, y: 7.0441275, z: 7.0441275}
     - name: Body
       parentName: Armature
-      position: {x: 0.000056501904, y: -0.000107727894, z: 0.01066908}
+      position: {x: 0.0000022600764, y: -0.000004309117, z: 0.0004267633}
       rotation: {x: 0.694811, y: 0.0057993913, z: 0.017945137, w: 0.7189451}
       scale: {x: 0.99999994, y: 1.0000001, z: 1.0000001}
     - name: Torso
       parentName: Body
-      position: {x: 4.9116963e-16, y: 0.013579933, z: -7.4297574e-10}
+      position: {x: 1.9646784e-17, y: 0.00054319744, z: -2.971903e-11}
       rotation: {x: 0.000000014901163, y: 0.9998409, z: 0.017837824, w: 0.0000005518087}
       scale: {x: 0.99999994, y: 1.0000001, z: 0.99999994}
     - name: Head
       parentName: Torso
-      position: {x: 1.15152186e-10, y: 0.013448619, z: 0.00008588239}
+      position: {x: 4.6060876e-12, y: 0.0005379448, z: 0.0000034352956}
       rotation: {x: -0.000000019541329, y: -0.9992175, z: -0.039553966, w: 0.00000091077146}
       scale: {x: 0.9999999, y: 0.9999996, z: 0.99999976}
     - name: ArmL
       parentName: Torso
-      position: {x: 0.008898279, y: 0.008125269, z: -0.00010413381}
+      position: {x: 0.0003559312, y: 0.00032501074, z: -0.000004165353}
       rotation: {x: -0.04816725, y: -0.050808653, z: 0.71612334, w: -0.69445366}
       scale: {x: 1, y: 0.99999994, z: 1.0000004}
     - name: ForearmL
       parentName: ArmL
-      position: {x: 0.0000000014575198, y: 0.008979063, z: -3.72529e-10}
+      position: {x: 5.83008e-11, y: 0.0003591625, z: -1.4901162e-11}
       rotation: {x: -0.0025417276, y: 0.9905673, z: -0.0247202, w: -0.13475533}
       scale: {x: 0.9999999, y: 0.99999994, z: 0.9999998}
     - name: HandL
       parentName: ForearmL
-      position: {x: -3.72529e-10, y: 0.005902282, z: -0.0000000012665987}
+      position: {x: -1.4901162e-11, y: 0.0002360913, z: -5.0663956e-11}
       rotation: {x: 0.057895355, y: -0.010355233, z: 0.065853424, w: 0.99609447}
       scale: {x: 1.0000002, y: 1.0000001, z: 0.99999994}
     - name: ArmR
       parentName: Torso
-      position: {x: -0.008665542, y: 0.008125269, z: -0.00010411026}
+      position: {x: -0.0003466217, y: 0.00032501074, z: -0.0000041644103}
       rotation: {x: 0.048168216, y: -0.050808173, z: 0.7161231, w: 0.6944538}
       scale: {x: 1.0000012, y: 1.0000001, z: 1.0000004}
     - name: ForearmR
       parentName: ArmR
-      position: {x: -0.0000000014156103, y: 0.008979077, z: 3.72529e-10}
+      position: {x: -5.6624403e-11, y: 0.0003591631, z: 1.4901162e-11}
       rotation: {x: 0.0025417942, y: 0.99056756, z: -0.024720252, w: 0.13475288}
       scale: {x: 1.0000008, y: 0.9999999, z: 0.9999997}
     - name: HandR
       parentName: ForearmR
-      position: {x: 8.9406965e-10, y: 0.0059022675, z: -0.0000000033155083}
+      position: {x: 3.5762785e-11, y: 0.00023609071, z: -1.3262036e-10}
       rotation: {x: 0.05789818, y: 0.010353029, z: -0.06585385, w: 0.99609435}
       scale: {x: 0.99999964, y: 0.99999976, z: 0.9999999}
     - name: LegR
       parentName: Body
-      position: {x: 0.00404851, y: 0.0015260362, z: 0.0008442289}
+      position: {x: 0.0001619404, y: 0.00006104146, z: 0.000033769164}
       rotation: {x: 0.9893578, y: 0.12696241, z: 0.013531826, w: -0.069774665}
       scale: {x: 0.99999815, y: 0.99999976, z: 0.99999934}
     - name: KneeR
       parentName: LegR
-      position: {x: -4.346203e-11, y: 0.0055127423, z: -2.1650627e-10}
+      position: {x: -1.7384811e-12, y: 0.00022050971, z: -8.660251e-12}
       rotation: {x: -0.07950062, y: -0.013254126, z: 0.14122805, w: 0.98669076}
       scale: {x: 1.0000001, y: 1.0000001, z: 1.0000004}
     - name: FootR
       parentName: KneeR
-      position: {x: -3.3896175e-10, y: 0.0056785014, z: 5.3290704e-17}
+      position: {x: -1.3558472e-11, y: 0.00022714003, z: 2.131628e-18}
       rotation: {x: 0.013369425, y: 0.9053157, z: -0.42448792, w: -0.0058941874}
       scale: {x: 1.0000006, y: 1.0000008, z: 1.0000008}
     - name: LegL
       parentName: Body
-      position: {x: -0.0042124735, y: 0.0015260362, z: 0.00084423093}
+      position: {x: -0.00016849897, y: 0.00006104146, z: 0.00003376924}
       rotation: {x: 0.98935795, y: -0.12696235, z: -0.013532098, w: -0.06977448}
       scale: {x: 0.99999875, y: 0.9999998, z: 0.9999996}
     - name: KneeL
       parentName: LegL
-      position: {x: -8.469861e-10, y: 0.005512742, z: 2.7147e-10}
+      position: {x: -3.387945e-11, y: 0.00022050968, z: 1.0858802e-11}
       rotation: {x: -0.079500705, y: 0.013254249, z: -0.14122847, w: 0.9866907}
       scale: {x: 1, y: 1.0000001, z: 1.0000001}
     - name: FootL
       parentName: KneeL
-      position: {x: 1.2131715e-10, y: 0.005678497, z: 6.128431e-16}
+      position: {x: 4.8526864e-12, y: 0.00022713988, z: 2.4513727e-17}
       rotation: {x: -0.013369683, y: 0.9053158, z: -0.4244877, w: 0.0058945483}
       scale: {x: 1.0000006, y: 1.0000008, z: 1.0000004}
     - name: Solo
       parentName: Walking(Clone)
-      position: {x: -0, y: -2.9001866e-15, z: 2.9004577e-15}
+      position: {x: -0, y: -1.1600748e-16, z: 1.1601831e-16}
       rotation: {x: 0.000000081460335, y: 0, z: -0, w: 1}
       scale: {x: 100, y: 100, z: 100}
     armTwist: 0.5
@@ -329,7 +329,7 @@ ModelImporter:
     armStretch: 0.05
     legStretch: 0.05
     feetSpacing: 0
-    globalScale: 1
+    globalScale: 0.04
     rootMotionBoneName: 
     hasTranslationDoF: 0
     hasExtraRoot: 1
