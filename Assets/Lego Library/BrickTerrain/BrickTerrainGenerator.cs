@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace BrickTerrain
 {
+
     public enum SurfaceType { Grass = 0, Path = 1, Sand = 2, WaterBed = 3 }
 
     /// <summary>Inclinación de un lado del terreno. Solo ángulos que existen en wedge plates reales.</summary>
@@ -123,7 +124,7 @@ namespace BrickTerrain
     /// Unidades: 1 stud = 1 unidad de Unity, 1 plate = 0.4.
     /// Los lados inclinados y las esquinas diagonales usan solo formas de piezas LEGO reales (catálogo editable).
     /// </summary>
-    public class BrickTerrainGenerator : MonoBehaviour
+    public class BrickTerrainGenerator : MonoBehaviour, IBrickSurface
     {
         public const float STUD = 1f;     // 8 mm
         public const float PLATE = 0.4f;  // 3.2 mm
@@ -291,6 +292,17 @@ namespace BrickTerrain
         // API pública
         // ------------------------------------------------------------------
 
+        /// <summary>Se dispara al terminar Generate() (lo usa BrickFlowerGarden para regenerarse solo).</summary>
+        public event Action Generated;
+        /// <summary>Se dispara al terminar Clear().</summary>
+        public event Action Cleared;
+
+        /// <summary>¿Hay datos de la última generación en memoria? (se pierden al recompilar o reabrir la escena)</summary>
+        public bool HasSurfaceData => heights != null;
+        public bool HasWater => waterMaterial != null;
+        public int WaterLevelPlates => waterLevelPlates;
+        public int GridDepth => depth;
+
         /// <summary>Ancho real de la grilla (puede ser mayor que width si un lado se abre hacia afuera).</summary>
         public int GridWidth => gridWidth > 0 ? gridWidth : width;
 
@@ -452,6 +464,7 @@ namespace BrickTerrain
             }
 
             if (waterMaterial != null) CreateWater(root);
+            Generated?.Invoke();
         }
 
         [ContextMenu("Limpiar")]
@@ -462,6 +475,7 @@ namespace BrickTerrain
             foreach (var o in generatedAssets)
                 if (o != null) DestroyObj(o);
             generatedAssets.Clear();
+            Cleared?.Invoke();
         }
 
         // ------------------------------------------------------------------
@@ -1168,3 +1182,4 @@ namespace BrickTerrain
         }
     }
 }
+

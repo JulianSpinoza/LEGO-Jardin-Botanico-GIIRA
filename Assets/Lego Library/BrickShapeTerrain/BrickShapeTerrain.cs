@@ -11,7 +11,7 @@ namespace BrickTerrain
     /// Necesita en el proyecto: BrickTerrainGenerator.cs (tipos de catálogo), BrickShapes.cs,
     /// BrickMeshBuilder.cs, BrickPacker.cs y BrickOutlinePlanner.cs.
     /// </summary>
-    public class BrickShapeTerrain : MonoBehaviour
+    public class BrickShapeTerrain : MonoBehaviour, IBrickSurface
     {
         public const float PLATE = 0.4f;
         const string ROOT_NAME = "__BrickShapeTerrain_Generated";
@@ -152,6 +152,16 @@ namespace BrickTerrain
         // ------------------------------------------------------------------
         // API pública
         // ------------------------------------------------------------------
+
+        /// <summary>Se dispara al terminar Generate() (lo usa BrickFlowerGarden para regenerarse solo).</summary>
+        public event Action Generated;
+        /// <summary>Se dispara al terminar Clear().</summary>
+        public event Action Cleared;
+
+        /// <summary>¿Hay datos de la última generación en memoria? (se pierden al recompilar o reabrir la escena)</summary>
+        public bool HasSurfaceData => plan != null && heights != null;
+        public bool HasWater => waterMaterial != null;
+        public int WaterLevelPlates => waterLevelPlates;
 
         public int GridWidth => gridWidth;
         public int GridDepth => gridDepth;
@@ -377,6 +387,7 @@ namespace BrickTerrain
             }
 
             if (waterMaterial != null) CreateWater(root);
+            Generated?.Invoke();
         }
 
         [ContextMenu("Limpiar")]
@@ -387,6 +398,7 @@ namespace BrickTerrain
             foreach (var o in generatedAssets)
                 if (o != null) DestroyObj(o);
             generatedAssets.Clear();
+            Cleared?.Invoke();
         }
 
         // ------------------------------------------------------------------
@@ -900,3 +912,4 @@ namespace BrickTerrain
         }
     }
 }
+
