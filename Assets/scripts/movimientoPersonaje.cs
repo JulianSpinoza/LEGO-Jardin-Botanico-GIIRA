@@ -5,18 +5,27 @@ using UnityEngine;
 public class movimientoPersonaje : MonoBehaviour
 {
     [Header("Movimiento")]
+    [Tooltip("Velocidad en m/s. 1.4 = andar, 4 = trotar, 6 = correr.")]
     public float moveSpeed = 4f;
     public float rotationSpeed = 10f;
 
     [Header("Salto")]
-    [Tooltip("Altura del salto en UNIDADES DE MUNDO. Con escala 200 el personaje mide ~400, así que 150 es un salto de ~1/3 de su altura.")]
-    public float jumpHeight = 150f;
+    [Tooltip("Altura del salto en metros (unidades de mundo). Con un personaje de ~1.8 m, 1.3 permite subir un ladrillo LEGO entero (1.2 de alto) con algo de margen.")]
+    public float jumpHeight = 1.3f;
     [Tooltip("Capas que cuentan como suelo (por defecto, todas; el propio personaje se ignora).")]
     public LayerMask groundMask = ~0;
-    [Tooltip("Margen bajo los pies para considerar que se está en el suelo. En unidades locales: se multiplica por la escala.")]
-    public float groundTolerance = 0.05f;
+    [Tooltip("Margen bajo los pies (en metros) para considerar que se está en el suelo. Se multiplica por la escala del personaje.")]
+    public float groundTolerance = 0.1f;
+    [Tooltip("Inclinación máxima (grados) de una superficie para contar como suelo. Las paredes de los escalones (90°) no cuentan.")]
+    [Range(0f, 89f)] public float maxGroundAngle = 60f;
     [Tooltip("Segundos de gracia para saltar justo después de salir de un borde.")]
-    public float coyoteTime = 0.1f;
+    public float coyoteTime = 0.15f;
+    [Tooltip("Si pulsas salto un poco ANTES de tocar el suelo, el salto se guarda estos segundos y se hace al aterrizar.")]
+    public float jumpBufferTime = 0.15f;
+
+    [Header("Depuración")]
+    [Tooltip("Dibuja en la vista Scene la comprobación de suelo (verde = en el suelo, rojo = en el aire).")]
+    public bool debugGround = false;
 
     private Rigidbody rb;
     private CapsuleCollider col;
@@ -24,12 +33,17 @@ public class movimientoPersonaje : MonoBehaviour
     private MyTPCharacter tpc;
     private Animator anim;
 
-    private bool jumpRequested;
     private bool isGrounded;
     private bool hasJumpParam;
     private float lastGroundedTime = -10f;
+    private float lastJumpPressedTime = -10f;
+    private float lastJumpTime = -10f;
 
-    private static readonly Collider[] groundHits = new Collider[16];
+    // Lo rellena OnCollisionStay después de cada paso de física; se lee y se limpia en FixedUpdate.
+    private bool contactGrounded;
+    private float minGroundNormalY;
+
+    private static readonly RaycastHit[] castHits = new RaycastHit[32];
 
     void Awake()
     {
@@ -73,29 +87,43 @@ public class movimientoPersonaje : MonoBehaviour
         else
             hasJumpParam = HasParameter("jump", AnimatorControllerParameterType.Trigger);
 
-        // El salto se calcula con la gravedad real del proyecto. Si es muy baja para
-        // el tamaño del personaje, el salto "flota" durante muchos segundos.
+        // Todo está pensado para medidas reales: gravedad -9.81 y un personaje de ~1.8 m.
+        // Si el personaje mide mucho más, seguramente queda una escala antigua (p. ej. 200)
+        // y el salto y la detección de suelo se verán raros.
         float height = col.bounds.size.y;
-        if (Mathf.Abs(Physics.gravity.y) < height)
+        if (height > 5f || height < 0.3f)
         {
             Debug.LogWarning(
-                $"Gravedad Y = {Physics.gravity.y}, pero el personaje mide ~{height:0} unidades: el salto va a flotar. " +
-                "Súbela en Edit > Project Settings > Physics > Gravity Y (p. ej. -2000).", this);
+                $"movimientoPersonaje: el personaje mide ~{height:0.##} unidades. Se esperaba ~1.8 (escala real). " +
+                "Revisa la escala del objeto y la altura/radio del Capsule Collider.", this);
+        }
+        if (Mathf.Abs(Physics.gravity.y) < 1f)
+        {
+            Debug.LogWarning(
+                $"movimientoPersonaje: Gravedad Y = {Physics.gravity.y}. Con gravedad casi nula no se puede saltar bien; " +
+                "usa -9.81 en Edit > Project Settings > Physics.", this);
         }
     }
 
     void Update()
     {
         // GetButtonDown solo es fiable en Update: en FixedUpdate se pueden perder pulsaciones.
+        // Guardamos CUÁNDO se pulsó, no solo "si" se pulsó: así la pulsación sobrevive
+        // unos instantes si justo en ese paso de física el personaje no tocaba el suelo.
         if (Input.GetButtonDown("Jump"))
-            jumpRequested = true;
+            lastJumpPressedTime = Time.time;
     }
 
     void FixedUpdate()
     {
         if (cam == null) cam = Camera.main;
+        minGroundNormalY = Mathf.Cos(maxGroundAngle * Mathf.Deg2Rad);
 
-        isGrounded = CheckGrounded();
+        // Justo después de saltar, los contactos del paso anterior todavía dicen "suelo".
+        // Los ignoramos un momento para que no cuente como aterrizaje (y no haya doble salto).
+        bool justJumped = Time.time - lastJumpTime < 0.1f;
+        isGrounded = !justJumped && (contactGrounded || CheckGrounded());
+        contactGrounded = false;
         if (isGrounded)
             lastGroundedTime = Time.time;
 
@@ -128,36 +156,87 @@ public class movimientoPersonaje : MonoBehaviour
         }
 
         // Salto: v = sqrt(2 * g * h) para alcanzar justo "jumpHeight" con la gravedad actual.
+        bool jumpBuffered = Time.time - lastJumpPressedTime <= jumpBufferTime;
         bool canJump = Time.time - lastGroundedTime <= coyoteTime;
-        if (jumpRequested && canJump)
+        if (jumpBuffered && canJump)
         {
             vel.y = Mathf.Sqrt(2f * Mathf.Abs(Physics.gravity.y) * jumpHeight);
-            lastGroundedTime = -10f; // consume el tiempo de gracia: sin doble salto
+            lastJumpTime = Time.time;
+            lastGroundedTime = -10f;     // consume el tiempo de gracia: sin doble salto
+            lastJumpPressedTime = -10f;  // consume la pulsación
+            isGrounded = false;
             if (anim != null && hasJumpParam)
                 anim.SetTrigger("jump");
         }
-        jumpRequested = false;
 
         rb.velocity = vel; // vel.y conserva la gravedad
     }
 
-    // Esfera justo bajo los pies. Usa los bounds del collider, así que respeta la escala del personaje.
+    // --- Detección de suelo -------------------------------------------------------------
+    // Dos comprobaciones; basta con que una diga "suelo":
+    //  1) Contactos reales de la física (OnCollisionStay) cuya normal apunta hacia arriba.
+    //     Funciona siempre que el personaje esté apoyado, también sobre el borde de un escalón.
+    //  2) Un SphereCast corto hacia abajo, para los pasos en que la física no reporta contacto
+    //     (por ejemplo, al bajar un escalón y quedar unos milímetros en el aire).
+
+    void OnCollisionStay(Collision collision) => EvaluateContacts(collision);
+    void OnCollisionEnter(Collision collision) => EvaluateContacts(collision);
+
+    void EvaluateContacts(Collision collision)
+    {
+        if (IsOwnCollider(collision.collider)) return;
+        if (((1 << collision.gameObject.layer) & groundMask) == 0) return;
+
+        for (int i = 0; i < collision.contactCount; i++)
+        {
+            if (collision.GetContact(i).normal.y >= minGroundNormalY)
+            {
+                contactGrounded = true;
+                return;
+            }
+        }
+    }
+
     bool CheckGrounded()
     {
         Bounds b = col.bounds;
         Vector3 s = transform.lossyScale;
-        float radius = col.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)) * 0.9f;
+        float capsuleRadius = col.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+        float radius = capsuleRadius * 0.95f;
         float tolerance = groundTolerance * Mathf.Abs(s.y);
-        Vector3 center = new Vector3(b.center.x, b.min.y + radius - tolerance, b.center.z);
 
-        int n = Physics.OverlapSphereNonAlloc(center, radius, groundHits, groundMask, QueryTriggerInteraction.Ignore);
+        // La esfera empieza DENTRO de la cápsula (algo por encima del centro de la semiesfera inferior)
+        // para no solaparse nunca con el suelo al empezar; un SphereCast no ve lo que ya está solapado.
+        float lift = capsuleRadius * 0.5f;
+        Vector3 origin = new Vector3(b.center.x, b.min.y + capsuleRadius + lift, b.center.z);
+        float distance = lift + (capsuleRadius - radius) + tolerance;
+
+        int n = Physics.SphereCastNonAlloc(origin, radius, Vector3.down, castHits, distance,
+                                           groundMask, QueryTriggerInteraction.Ignore);
+        bool hitGround = false;
         for (int i = 0; i < n; i++)
         {
-            Collider c = groundHits[i];
-            if (c != col && !c.transform.IsChildOf(transform))
-                return true;
+            RaycastHit hit = castHits[i];
+            if (IsOwnCollider(hit.collider)) continue;
+            if (hit.distance <= 0f && hit.point == Vector3.zero) continue; // solapado al inicio: sin dato fiable
+            if (hit.normal.y < minGroundNormalY) continue;                 // pared de un escalón, no suelo
+            hitGround = true;
+            break;
         }
-        return false;
+
+        if (debugGround)
+        {
+            Color c = hitGround ? Color.green : Color.red;
+            Debug.DrawLine(origin, origin + Vector3.down * (distance + radius), c, Time.fixedDeltaTime);
+        }
+        return hitGround;
+    }
+
+    bool IsOwnCollider(Collider c)
+    {
+        return c == col
+            || (c.attachedRigidbody != null && c.attachedRigidbody == rb)
+            || c.transform.IsChildOf(transform);
     }
 
     bool HasParameter(string paramName, AnimatorControllerParameterType type)
@@ -172,5 +251,13 @@ public class movimientoPersonaje : MonoBehaviour
     {
         if (anim != null)
             anim.SetBool("walking", walking);
+    }
+
+    void OnDrawGizmosSelected()
+    {
+        if (!debugGround || !Application.isPlaying) return;
+        Gizmos.color = isGrounded ? Color.green : Color.red;
+        Gizmos.DrawWireSphere(new Vector3(col.bounds.center.x, col.bounds.min.y, col.bounds.center.z),
+                              col.radius * Mathf.Abs(transform.lossyScale.x) * 0.3f);
     }
 }

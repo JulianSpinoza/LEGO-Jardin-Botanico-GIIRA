@@ -362,25 +362,29 @@ namespace BrickTerrain
                 for (int j = 0; j < ncz; j++)
                 {
                     var mesh = chunks[i, j].ToMesh($"BrickShapeChunk_{i}_{j}", out var keys);
-                    if (mesh == null) continue;
-                    Track(mesh);
+                    // El collider se calcula por celdas, pero las piezas se dibujan en el chunk de su esquina:
+                    // un chunk puede quedar sin malla visible y aun así necesitar collider (p. ej. la esquina
+                    // del fondo cuando una pieza grande del chunk vecino la cubre). Por eso no se salta el chunk
+                    // solo porque no tenga malla visible.
+                    Mesh col = generateColliders ? BuildColliderMesh(i, j) : null;
+                    if (mesh == null && col == null) continue;
 
                     var go = new GameObject($"Chunk_{i}_{j}");
                     go.transform.SetParent(root, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
 
-                    var mats = new Material[keys.Count];
-                    for (int k = 0; k < keys.Count; k++) mats[k] = materials[keys[k]];
-                    go.AddComponent<MeshRenderer>().sharedMaterials = mats;
-
-                    if (generateColliders)
+                    if (mesh != null)
                     {
-                        var col = BuildColliderMesh(i, j);
-                        if (col != null)
-                        {
-                            Track(col);
-                            go.AddComponent<MeshCollider>().sharedMesh = col;
-                        }
+                        Track(mesh);
+                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                        var mats = new Material[keys.Count];
+                        for (int k = 0; k < keys.Count; k++) mats[k] = materials[keys[k]];
+                        go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+                    }
+
+                    if (col != null)
+                    {
+                        Track(col);
+                        go.AddComponent<MeshCollider>().sharedMesh = col;
                     }
                     go.isStatic = true;
                 }
