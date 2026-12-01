@@ -56,13 +56,13 @@ public class movimientoPersonaje : MonoBehaviour
         // (Si arrastras NoFriction.physicMaterial al Capsule Collider, este bloque no hace nada.)
         if (col.sharedMaterial == null)
         {
-            col.sharedMaterial = new PhysicMaterial("NoFriction")
+            col.sharedMaterial = new PhysicsMaterial("NoFriction")
             {
                 dynamicFriction = 0f,
                 staticFriction = 0f,
                 bounciness = 0f,
-                frictionCombine = PhysicMaterialCombine.Minimum,
-                bounceCombine = PhysicMaterialCombine.Minimum
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
             };
         }
 
@@ -91,6 +91,11 @@ public class movimientoPersonaje : MonoBehaviour
             jumpRequested = true;
     }
 
+    static float EjeTeclas(KeyCode negativa, KeyCode positiva)
+    {
+        return (Input.GetKey(positiva) ? 1f : 0f) - (Input.GetKey(negativa) ? 1f : 0f);
+    }
+
     void FixedUpdate()
     {
         if (cam == null) cam = Camera.main;
@@ -99,11 +104,18 @@ public class movimientoPersonaje : MonoBehaviour
         if (isGrounded)
             lastGroundedTime = Time.time;
 
+        int esquema = GestorMisiones.Esquema;
         float h = Input.GetAxis("Horizontal");
         float v = Input.GetAxis("Vertical");
+        if (esquema != 0)
+        {
+            bool letras = esquema == 1;
+            h = EjeTeclas(letras ? KeyCode.A : KeyCode.LeftArrow, letras ? KeyCode.D : KeyCode.RightArrow);
+            v = EjeTeclas(letras ? KeyCode.S : KeyCode.DownArrow, letras ? KeyCode.W : KeyCode.UpArrow);
+        }
         Vector3 input = new Vector3(h, 0, v).normalized;
 
-        Vector3 vel = rb.velocity;
+        Vector3 vel = rb.linearVelocity;
 
         if (input.magnitude > 0.1f && cam != null)
         {
@@ -138,7 +150,7 @@ public class movimientoPersonaje : MonoBehaviour
         }
         jumpRequested = false;
 
-        rb.velocity = vel; // vel.y conserva la gravedad
+        rb.linearVelocity = vel; // vel.y conserva la gravedad
     }
 
     // Esfera justo bajo los pies. Usa los bounds del collider, así que respeta la escala del personaje.

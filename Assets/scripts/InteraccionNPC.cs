@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class NPCInteract : MonoBehaviour
+public class InteraccionNPC : MonoBehaviour
 {
     [Header("Interfaz")]
     public GameObject panelMisiones; // Arrastra tu MenuMisiones aquí desde el Inspector
@@ -11,6 +11,12 @@ public class NPCInteract : MonoBehaviour
 
     private bool jugadorEnZona = false;
     private bool menuAbierto = false;
+
+    void Start()
+    {
+        if (scriptDeCamara == null)
+            scriptDeCamara = FindFirstObjectByType<miradaCamera>();
+    }
 
     void Update()
     {
@@ -41,6 +47,10 @@ public class NPCInteract : MonoBehaviour
 
     public void AbrirMenu()
     {
+        if (UnityEngine.EventSystems.EventSystem.current == null)
+            new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+                typeof(UnityEngine.EventSystems.StandaloneInputModule));
+
         menuAbierto = true;
         panelMisiones.SetActive(true);
 
