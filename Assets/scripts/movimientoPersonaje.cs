@@ -7,11 +7,13 @@ public class movimientoPersonaje : MonoBehaviour
     [Header("Movimiento")]
     [Tooltip("Velocidad en m/s. 1.4 = andar, 4 = trotar, 6 = correr.")]
     public float moveSpeed = 4f;
+    [Min(1f), Tooltip("Multiplicador de velocidad al mantener Shift.")]
+    public float sprintMultiplier = 1.5f;
     public float rotationSpeed = 10f;
 
     [Header("Salto")]
-    [Tooltip("Altura del salto en metros (unidades de mundo). Con un personaje de ~1.8 m, 1.3 permite subir un ladrillo LEGO entero (1.2 de alto) con algo de margen.")]
-    public float jumpHeight = 1.3f;
+    [Tooltip("Altura del salto en metros (unidades de mundo). Con un personaje de ~1.8 m, 1.6 permite subir un ladrillo LEGO entero (1.2 de alto) con algo de margen.")]
+    public float jumpHeight = 1.6f;
     [Tooltip("Capas que cuentan como suelo (por defecto, todas; el propio personaje se ignora).")]
     public LayerMask groundMask = ~0;
     [Tooltip("Margen bajo los pies (en metros) para considerar que se está en el suelo. Se multiplica por la escala del personaje.")]
@@ -30,7 +32,6 @@ public class movimientoPersonaje : MonoBehaviour
     private Rigidbody rb;
     private CapsuleCollider col;
     private Camera cam;
-    private MyTPCharacter tpc;
     private Animator anim;
 
     private bool isGrounded;
@@ -70,18 +71,20 @@ public class movimientoPersonaje : MonoBehaviour
         // (Si arrastras NoFriction.physicMaterial al Capsule Collider, este bloque no hace nada.)
         if (col.sharedMaterial == null)
         {
-            col.sharedMaterial = new PhysicMaterial("NoFriction")
+            col.sharedMaterial = new PhysicsMaterial("NoFriction")
             {
                 dynamicFriction = 0f,
                 staticFriction = 0f,
                 bounciness = 0f,
-                frictionCombine = PhysicMaterialCombine.Minimum,
-                bounceCombine = PhysicMaterialCombine.Minimum
+                frictionCombine = PhysicsMaterialCombine.Minimum,
+                bounceCombine = PhysicsMaterialCombine.Minimum
             };
         }
 
-        tpc = FindObjectOfType<MyTPCharacter>();
-        anim = tpc != null ? tpc.GetFullBodyAnimator() : null;
+        var personaje = GetComponent<MyTPCharacter>();
+        anim = personaje != null ? personaje.GetFullBodyAnimator() : null;
+        if (anim == null) anim = GetComponent<Animator>();
+        if (anim != null) anim.applyRootMotion = false;
         if (anim == null)
             Debug.LogWarning("movimientoPersonaje: no se encontró el Animator; el personaje se mueve sin animación.", this);
         else
@@ -114,6 +117,11 @@ public class movimientoPersonaje : MonoBehaviour
             lastJumpPressedTime = Time.time;
     }
 
+    static float EjeTeclas(KeyCode negativa, KeyCode positiva)
+    {
+        return (Input.GetKey(positiva) ? 1f : 0f) - (Input.GetKey(negativa) ? 1f : 0f);
+    }
+
     void FixedUpdate()
     {
         if (cam == null) cam = Camera.main;
@@ -127,11 +135,18 @@ public class movimientoPersonaje : MonoBehaviour
         if (isGrounded)
             lastGroundedTime = Time.time;
 
+        int esquema = GestorMisiones.Esquema;
         float h = Input.GetAxis("Horizontal");
         float v = Input.GetAxis("Vertical");
+        if (esquema != 0)
+        {
+            bool letras = esquema == 1;
+            h = EjeTeclas(letras ? KeyCode.A : KeyCode.LeftArrow, letras ? KeyCode.D : KeyCode.RightArrow);
+            v = EjeTeclas(letras ? KeyCode.S : KeyCode.DownArrow, letras ? KeyCode.W : KeyCode.UpArrow);
+        }
         Vector3 input = new Vector3(h, 0, v).normalized;
 
-        Vector3 vel = rb.velocity;
+        Vector3 vel = rb.linearVelocity;
 
         if (input.magnitude > 0.1f && cam != null)
         {
@@ -144,15 +159,15 @@ public class movimientoPersonaje : MonoBehaviour
             Quaternion targetRot = Quaternion.LookRotation(moveDir);
             rb.MoveRotation(Quaternion.Slerp(rb.rotation, targetRot, rotationSpeed * Time.fixedDeltaTime));
 
-            vel.x = moveDir.x * moveSpeed;
-            vel.z = moveDir.z * moveSpeed;
-            ApplyAnimation(true);
+            bool correr = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+            float velocidad = correr ? moveSpeed * sprintMultiplier : moveSpeed;
+            vel.x = moveDir.x * velocidad;
+            vel.z = moveDir.z * velocidad;
         }
         else
         {
             vel.x = 0f;
             vel.z = 0f;
-            ApplyAnimation(false);
         }
 
         // Salto: v = sqrt(2 * g * h) para alcanzar justo "jumpHeight" con la gravedad actual.
@@ -169,7 +184,10 @@ public class movimientoPersonaje : MonoBehaviour
                 anim.SetTrigger("jump");
         }
 
-        rb.velocity = vel; // vel.y conserva la gravedad
+        float velocidadHorizontal = new Vector2(vel.x, vel.z).magnitude;
+        bool caminando = isGrounded && velocidadHorizontal > 0.1f;
+        ApplyAnimation(caminando, caminando ? velocidadHorizontal / Mathf.Max(moveSpeed, 0.01f) : 1f);
+        rb.linearVelocity = vel; // vel.y conserva la gravedad
     }
 
     // --- Detección de suelo -------------------------------------------------------------
@@ -247,10 +265,18 @@ public class movimientoPersonaje : MonoBehaviour
         return false;
     }
 
-    void ApplyAnimation(bool walking)
+    void ApplyAnimation(bool walking, float ritmo)
     {
-        if (anim != null)
-            anim.SetBool("walking", walking);
+        if (anim == null) return;
+        anim.SetBool("walking", walking);
+        anim.SetFloat("ritmoPasos", ritmo, 0.12f, Time.fixedDeltaTime);
+    }
+
+    void OnDisable()
+    {
+        if (anim == null) return;
+        anim.SetBool("walking", false);
+        anim.SetFloat("ritmoPasos", 1f);
     }
 
     void OnDrawGizmosSelected()
