@@ -7,7 +7,7 @@ public class GestorMisiones : MonoBehaviour
 {
     public InteraccionNPC npcReferencia;
 
-    private enum Pagina { Principal, Misiones, Audio, Calidad, Controles, Conversacion, Pistas }
+    private enum Pagina { Principal, Misiones, Audio, Calidad, Controles, Conversacion }
     private const string PrimerNivel = "First_Level";
     private bool cargandoNivel;
     private Pagina pagina;
@@ -30,7 +30,7 @@ public class GestorMisiones : MonoBehaviour
     private TMP_Text dialogo;
     private RectTransform filas;
     private Vector2 posicionFilas;
-    private static readonly int[] IconosConversacion = { 5, 0, 3 };
+    private static readonly int[] IconosConversacion = { 5, 3 };
     private readonly Button[] botones = new Button[5];
     private readonly TMP_Text[] etiquetas = new TMP_Text[5];
     private static readonly string[] principal = { "Misiones", "Audio", "Calidad gráfica", "Controles", "Salir del juego" };
@@ -123,7 +123,7 @@ public class GestorMisiones : MonoBehaviour
     private void Mostrar(Pagina destino)
     {
         pagina = destino;
-        bool conversando = destino == Pagina.Conversacion || destino == Pagina.Pistas;
+        bool conversando = destino == Pagina.Conversacion;
         dialogo.gameObject.SetActive(conversando);
         filas.anchoredPosition = posicionFilas + (conversando ? Vector2.down * 121f : Vector2.zero);
         etiquetaVolver.text = destino == Pagina.Conversacion ? "Volver al jardín" : "Volver";
@@ -134,12 +134,7 @@ public class GestorMisiones : MonoBehaviour
                 dialogo.text = haySemilla
                     ? "¡Volviste! La Semilla del Saber germinó. Mira la jardinera junto al camino y vuelve a leer la ficha de la planta."
                     : "El jardín necesita nuevas plantas. En el Bosque Tropical hay una Semilla del Saber. Sigue los tres senderos, reúne las llaves y abre la puerta.";
-                AjustarFilas("Profesor Brickstein", "Ir al Bosque Tropical",
-                    haySemilla ? "Ver la jardinera" : "Cuéntame más", "Menú del jardín");
-                break;
-            case Pagina.Pistas:
-                dialogo.text = "El sendero rojo lleva al cauce, el verde al mosaico de la flor y el azul al camino de bloques. Cada reto te da una llave. Pulsa E cerca de los elementos para interactuar.";
-                AjustarFilas("Los tres senderos", "Ir al Bosque Tropical");
+                AjustarFilas("Profesor Brickstein", "Ir al Bosque Tropical", "Menú del jardín");
                 break;
             case Pagina.Principal:
                 AjustarFilas("Menú principal", principal);
@@ -170,7 +165,7 @@ public class GestorMisiones : MonoBehaviour
             if (i < opciones.Length)
             {
                 etiquetas[i].text = opciones[i];
-                int icono = pagina == Pagina.Conversacion || pagina == Pagina.Pistas
+                int icono = pagina == Pagina.Conversacion
                     ? IconosConversacion[i]
                     : inicioIconos[(int)pagina] + i;
                 iconos[i].sprite = simbolos[icono];
@@ -185,15 +180,8 @@ public class GestorMisiones : MonoBehaviour
             case Pagina.Conversacion:
                 if (indice == 0)
                     SeleccionarMision(1);
-                else if (indice == 2)
+                else if (indice == 1)
                     Mostrar(Pagina.Principal);
-                else if (BosqueTropical.SemillaEncontrada && FlorDelJardin.Señalar())
-                    npcReferencia.CerrarMenu();
-                else
-                    Mostrar(Pagina.Pistas);
-                return;
-            case Pagina.Pistas:
-                SeleccionarMision(1);
                 return;
             case Pagina.Principal:
                 if (indice == 4)
@@ -234,7 +222,7 @@ public class GestorMisiones : MonoBehaviour
     private void Volver()
     {
         if (pagina == Pagina.Conversacion) npcReferencia.CerrarMenu();
-        else if (pagina == Pagina.Principal || pagina == Pagina.Pistas) Mostrar(Pagina.Conversacion);
+        else if (pagina == Pagina.Principal) Mostrar(Pagina.Conversacion);
         else Mostrar(Pagina.Principal);
     }
 
