@@ -12,10 +12,16 @@ public class GestorMisiones : MonoBehaviour
     private bool cargandoNivel;
     private Pagina pagina;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void CompletarJardin()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void RegistrarCargaDelJardin()
     {
-        if (SceneManager.GetActiveScene().name != "Menu_Base_Scene") return;
+        SceneManager.sceneLoaded -= CompletarJardin;
+        SceneManager.sceneLoaded += CompletarJardin;
+    }
+
+    private static void CompletarJardin(Scene escena, LoadSceneMode modo)
+    {
+        if (escena.name != "Menu_Base_Scene") return;
         foreach (string nombre in new[] { "Menu_Playable_Scene", "Menu_Interactive_Scene" })
             if (!SceneManager.GetSceneByName(nombre).isLoaded)
                 SceneManager.LoadSceneAsync(nombre, LoadSceneMode.Additive);
