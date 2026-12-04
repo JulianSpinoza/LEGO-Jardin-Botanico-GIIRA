@@ -11,7 +11,7 @@ namespace BrickTerrain
     /// Necesita en el proyecto: BrickTerrainGenerator.cs (tipos de catálogo), BrickShapes.cs,
     /// BrickMeshBuilder.cs, BrickPacker.cs y BrickOutlinePlanner.cs.
     /// </summary>
-    public class BrickShapeTerrain : MonoBehaviour
+    public class BrickShapeTerrain : MonoBehaviour, IBrickSurface
     {
         public const float PLATE = 0.4f;
         const string ROOT_NAME = "__BrickShapeTerrain_Generated";
@@ -152,6 +152,16 @@ namespace BrickTerrain
         // ------------------------------------------------------------------
         // API pública
         // ------------------------------------------------------------------
+
+        /// <summary>Se dispara al terminar Generate() (lo usa BrickFlowerGarden para regenerarse solo).</summary>
+        public event Action Generated;
+        /// <summary>Se dispara al terminar Clear().</summary>
+        public event Action Cleared;
+
+        /// <summary>¿Hay datos de la última generación en memoria? (se pierden al recompilar o reabrir la escena)</summary>
+        public bool HasSurfaceData => plan != null && heights != null;
+        public bool HasWater => waterMaterial != null;
+        public int WaterLevelPlates => waterLevelPlates;
 
         public int GridWidth => gridWidth;
         public int GridDepth => gridDepth;
@@ -352,31 +362,36 @@ namespace BrickTerrain
                 for (int j = 0; j < ncz; j++)
                 {
                     var mesh = chunks[i, j].ToMesh($"BrickShapeChunk_{i}_{j}", out var keys);
-                    if (mesh == null) continue;
-                    Track(mesh);
+                    // El collider se calcula por celdas, pero las piezas se dibujan en el chunk de su esquina:
+                    // un chunk puede quedar sin malla visible y aun así necesitar collider (p. ej. la esquina
+                    // del fondo cuando una pieza grande del chunk vecino la cubre). Por eso no se salta el chunk
+                    // solo porque no tenga malla visible.
+                    Mesh col = generateColliders ? BuildColliderMesh(i, j) : null;
+                    if (mesh == null && col == null) continue;
 
                     var go = new GameObject($"Chunk_{i}_{j}");
                     go.transform.SetParent(root, false);
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
 
-                    var mats = new Material[keys.Count];
-                    for (int k = 0; k < keys.Count; k++) mats[k] = materials[keys[k]];
-                    go.AddComponent<MeshRenderer>().sharedMaterials = mats;
-
-                    if (generateColliders)
+                    if (mesh != null)
                     {
-                        var col = BuildColliderMesh(i, j);
-                        if (col != null)
-                        {
-                            Track(col);
-                            go.AddComponent<MeshCollider>().sharedMesh = col;
-                        }
+                        Track(mesh);
+                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                        var mats = new Material[keys.Count];
+                        for (int k = 0; k < keys.Count; k++) mats[k] = materials[keys[k]];
+                        go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+                    }
+
+                    if (col != null)
+                    {
+                        Track(col);
+                        go.AddComponent<MeshCollider>().sharedMesh = col;
                     }
                     go.isStatic = true;
                 }
             }
 
             if (waterMaterial != null) CreateWater(root);
+            Generated?.Invoke();
         }
 
         [ContextMenu("Limpiar")]
@@ -387,6 +402,7 @@ namespace BrickTerrain
             foreach (var o in generatedAssets)
                 if (o != null) DestroyObj(o);
             generatedAssets.Clear();
+            Cleared?.Invoke();
         }
 
         // ------------------------------------------------------------------
@@ -900,3 +916,4 @@ namespace BrickTerrain
         }
     }
 }
+
